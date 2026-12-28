@@ -239,7 +239,7 @@ struct ListeningReportShareCard: View {
                     }
                 }
                 Spacer()
-                Text("由 Coda 生成")
+                Text("由暴暴音乐生成")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.55))
             }

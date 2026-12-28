@@ -77,6 +77,8 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var playerVoiceOverEnabled
     #endif
     @State private var showLyricsOnMobile = false
+    /// 播放页面锁定：开启后页面触摸被屏蔽（防误触切歌/拖进度），只剩小锁可点。
+    @State private var isPlaybackLocked = false
     private enum IPadPanel { case lyrics, queue, comments }
     @State private var iPadPanel: IPadPanel = .lyrics
     @State private var iPadComments: SongCommentsStore?
@@ -104,6 +106,21 @@ struct NowPlayingView: View {
                     regularLayout(size: geo.size)
                 }
                 #endif
+
+                if isPlaybackLocked {
+                    // 锁定屏蔽层：吃掉页面上所有触摸，音乐和歌词照常播放滚动。
+                    // 小锁按钮在下面的 overlay 里，层级比屏蔽层高，仍可点击解锁。
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {}
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                playbackLockButton
+                    .padding(.top, 12)
+                    .padding(.trailing, 16)
             }
             // Pin to the screen width so an intrinsically-wide child can never
             // stretch the ZStack and push the corner overlays off-screen.
@@ -150,11 +167,42 @@ struct NowPlayingView: View {
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(track: $0) } : nil
         }
+        .onDisappear {
+            // 离开播放页面自动解锁，下次进来不会被锁住出不去
+            isPlaybackLocked = false
+        }
         #if os(macOS)
         .onExitCommand {
             close()
         }
         #endif
+    }
+
+    /// 播放页面右上角的小锁：亮起（闭锁、黄色高亮）= 已锁定，暗下（开锁、半透明）= 未锁定。
+    private var playbackLockButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isPlaybackLocked.toggle()
+            }
+            #if os(iOS)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            #endif
+        } label: {
+            Image(systemName: isPlaybackLocked ? "lock.fill" : "lock.open.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isPlaybackLocked ? Color.yellow : Color.white.opacity(0.45))
+                .shadow(color: isPlaybackLocked ? Color.yellow.opacity(0.8) : .clear, radius: 6)
+                .frame(width: 36, height: 36)
+                .background(
+                    Circle().fill(Color.white.opacity(isPlaybackLocked ? 0.22 : 0.08))
+                )
+                // iOS 16 上纯图标按钮只有笔画可点，必须给整圆命中区域（见 AGENTS.md）
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPlaybackLocked ? "解锁播放页面" : "锁定播放页面")
+        .accessibilityValue(isPlaybackLocked ? "已锁定" : "未锁定")
+        .accessibilityIdentifier("nowPlayingLockButton")
     }
 
     private var hasLyricsColumn: Bool {
